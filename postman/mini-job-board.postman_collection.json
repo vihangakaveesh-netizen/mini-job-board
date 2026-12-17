@@ -1,0 +1,287 @@
+{
+  "info": {
+    "name": "Mini Job Board API Validation Suite",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "employerToken", "value": "" },
+    { "key": "candidateToken", "value": "" },
+    { "key": "jobId", "value": "" },
+    { "key": "applicationId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Database connected', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('ok');",
+              "  pm.expect(json.database).to.eql('connected');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Signup Employer",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"type\":\"signup\",\"name\":\"CI Employer\",\"email\":\"ci.employer@example.com\",\"password\":\"StrongPass123!\",\"role\":\"EMPLOYER\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Employer created (201)', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.expect(json.token).to.be.a('string');",
+              "pm.collectionVariables.set('employerToken', json.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Signup Candidate",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"type\":\"signup\",\"name\":\"CI Candidate\",\"email\":\"ci.candidate@example.com\",\"password\":\"StrongPass123!\",\"role\":\"CANDIDATE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Candidate created (201)', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.expect(json.token).to.be.a('string');",
+              "pm.collectionVariables.set('candidateToken', json.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Candidate Blocked From Posting Job (RBAC)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{candidateToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/jobs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Unauthorized Role\",\"company\":\"TestCo\",\"location\":\"Remote\",\"jobType\":\"Full-Time\",\"description\":\"Should fail with 403 Forbidden.\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Candidate rejected with 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Employer Posts Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{employerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/jobs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Platform DevOps Engineer\",\"company\":\"CloudOps LK\",\"location\":\"Colombo\",\"jobType\":\"Full-Time\",\"salary\":\"$2,500/mo\",\"description\":\"Automate CI/CD pipelines and Kubernetes deployments.\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Job created (201)', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.expect(json.id).to.be.a('number');",
+              "pm.collectionVariables.set('jobId', String(json.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Search Jobs",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/jobs?q=DevOps"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Search returns 200', () => pm.response.to.have.status(200));",
+              "const jobs = pm.response.json();",
+              "pm.expect(jobs.length).to.be.above(0);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Candidate Applies to Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{candidateToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/applications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"jobId\":{{jobId}},\"coverNote\":\"Experienced in Docker, GitHub Actions, and API validation.\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Application created (201)', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('applicationId', String(json.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Duplicate Application Rejected (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{candidateToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/applications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"jobId\":{{jobId}},\"coverNote\":\"Duplicate attempt\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Duplicate application returns 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Employer Updates Application Status",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{employerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/applications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":{{applicationId}},\"status\":\"INTERVIEW\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status updated (200)', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().status).to.eql('INTERVIEW');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Non-Owner Blocked From Deleting Job (IDOR Check)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{candidateToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/jobs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":{{jobId}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Non-owner blocked with 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Owner Deletes Job",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{employerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/jobs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":{{jobId}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Owner deleted job (200)', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

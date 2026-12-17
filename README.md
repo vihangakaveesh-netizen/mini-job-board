@@ -1,96 +1,37 @@
 # Mini Job Board
 
-A small full-stack job board. Users sign up, log in, post jobs, and delete jobs. Anyone can browse jobs and filter them by location and job type. The API and UI live in one Next.js app.
+Full-stack **Next.js 15 + TypeScript + Prisma + PostgreSQL** job board with role-based access control (`EMPLOYER` vs. `CANDIDATE`), end-to-end **Application Tracking**, ownership-verified mutations, and **automated Postman/Newman CI validation**.
 
-## Features
+## Key Features
 
-- Sign up and log in with a JWT (JSON Web Token) returned by the API
-- Public job listing with `location` and `jobType` filters and `skip` / `take` pagination
-- Authenticated users can create and delete jobs
-- Passwords are hashed with bcrypt
-- Admin dashboard under `/admin`. Middleware requires a valid token for these routes.
+- **Role-Based Access Control:** Separate Employer and Candidate workflows with JWT auth (`src/lib/auth.ts`).
+- **1-Click Recruiter Demo Accounts:** Instant **Demo Employer** and **Demo Candidate** sign-in buttons on `/auth/login` that idempotently seed sample jobs.
+- **Full Application Tracking:** Candidates apply with cover notes and track status (`APPLIED → REVIEWING → INTERVIEW → OFFERED → REJECTED`); Employers manage postings and update applicant statuses on `/admin/dashboard`.
+- **Security Hardening:** Strict input validation (`src/lib/validation.ts`), duplicate-application guards (`409 Conflict`), and ownership checks on `PATCH`/`DELETE /api/jobs` and `PATCH /api/applications` (preventing IDOR).
+- **Automated API Validation (Postman + Newman):** 11-step integration test suite (`postman/mini-job-board.postman_collection.json`) executed in GitHub Actions against a real PostgreSQL container.
 
-## Tech stack
+## Quick Start (Docker Compose)
 
-| Area | Technology |
-|---|---|
-| Framework | Next.js 15 (App Router, API route handlers), React 19, TypeScript |
-| Database | PostgreSQL (Supabase) through Prisma ORM |
-| Auth | JWT (`jsonwebtoken`), bcrypt |
-| Styling | Tailwind CSS 4 |
-| Hosting | Vercel |
+```bash
+docker compose up --build
+```
 
-## Getting started
+Then push the Prisma schema in another terminal:
 
-Prerequisites: Node.js 18 or later and a PostgreSQL database (a free Supabase project works).
+```bash
+npx prisma db push
+```
 
-1. Install dependencies. The `postinstall` script runs `prisma generate`.
+Open `http://localhost:3000`.
 
-   ```bash
-   npm install
-   ```
+## Running the Newman API Suite Locally
 
-2. Create `.env` from the template and fill in your values.
+```bash
+npx newman run postman/mini-job-board.postman_collection.json --env-var "baseUrl=http://localhost:3000"
+```
 
-   ```bash
-   cp .env.example .env
-   ```
+## Free Cloud Deployment (Vercel + Neon PostgreSQL)
 
-3. Create the tables.
-
-   ```bash
-   npx prisma db push
-   ```
-
-4. Start the dev server and open <http://localhost:3000>.
-
-   ```bash
-   npm run dev
-   ```
-
-5. Create an account on the sign-up page, then log in to reach the dashboard.
-
-## Environment variables
-
-| Name | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `JWT_SECRET` | Secret used to sign and verify tokens. Use a long random value. |
-
-## API
-
-| Method | Route | Auth | Description |
-|---|---|---|---|
-| POST | `/api/auth` | No | Body `{ type: "signup", name, email, password }` or `{ type: "login", email, password }`. Returns `{ token }`. |
-| GET | `/api/jobs?location=&jobType=&skip=0&take=10` | No | List jobs, newest first. |
-| POST | `/api/jobs` | Bearer token | Body `{ title, company, location, jobType, description }`. |
-| DELETE | `/api/jobs` | Bearer token | Body `{ id }`. |
-
-Send the token as `Authorization: Bearer <token>`.
-
-## Data model
-
-`User` (id, name, email, password) has many `Job` (id, title, company, location, jobType, description, createdAt, postedBy). See `prisma/schema.prisma`.
-
-## Screenshots
-
-| Login | Register | Dashboard |
-|---|---|---|
-| ![Login](frontend/login.png) | ![Register](frontend/register.png) | ![Dashboard](frontend/dashboard.png) |
-
-Postman checks of the API are in the `postman/` folder (register, login, add job, view jobs, delete job).
-
-## Known limitations
-
-- Any logged-in user can delete any job. There is no ownership check on `DELETE /api/jobs`.
-- There is no rate limiting on the auth endpoint.
-- The `/admin` middleware reads the token from the `Authorization` header, so it protects API calls but not a plain browser page load.
-
-## Scripts
-
-| Command | Action |
-|---|---|
-| `npm run dev` | Start the dev server |
-| `npm run build` | Production build |
-| `npm start` | Run the production build |
-| `npm run lint` | Lint the code |
+1. **Neon (Free PostgreSQL):** Create a database and copy the pooled `DATABASE_URL`.
+2. **Schema Push:** Run `npx prisma db push` once against your Neon `DATABASE_URL`.
+3. **Vercel (Hobby Free):** Import this repository, set `DATABASE_URL` and `JWT_SECRET` in Project Environment Variables, and deploy.

@@ -1,83 +1,168 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@/generated/prisma';
 import prisma from '@/lib/prisma';
-import { verifyToken } from '@/lib/auth';
+import { getAuthUser } from '@/lib/auth';
+import { validateJobCreate, validateJobUpdate } from '@/lib/validation';
 
-// Fetching all jobs by giving the option to filter 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  
-  // Get the filter parameters from query string
-  const location = searchParams.get('location') || '';
-  const jobType = searchParams.get('jobType') || '';
-  const skip = parseInt(searchParams.get('skip') || '0', 10); // Default to 0
-  const take = parseInt(searchParams.get('take') || '10', 10); // Default to 10
 
-  //filtering conditions
-  const filterConditions: any = {
-    orderBy: { createdAt: 'desc' },
-    skip: skip,
-    take: take,
-  };
+  const q = (searchParams.get('q') || '').trim();
+  const location = (searchParams.get('location') || '').trim();
+  const jobType = (searchParams.get('jobType') || '').trim();
+  const mine = searchParams.get('mine') === 'true';
+  const skip = Math.max(0, parseInt(searchParams.get('skip') || '0', 10) || 0);
+  const take = Math.min(50, Math.max(1, parseInt(searchParams.get('take') || '20', 10) || 20));
 
-  // Add filters
+  const where: Prisma.JobWhereInput = {};
+
+  if (mine) {
+    const user = getAuthUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    where.userId = user.id;
+  }
+
   if (location) {
-    filterConditions.where = { 
-      ...filterConditions.where,
-      location: { contains: location, mode: 'insensitive' },
-    };
+    where.location = { contains: location, mode: 'insensitive' };
   }
 
   if (jobType) {
-    filterConditions.where = { 
-      ...filterConditions.where,
-      jobType: { equals: jobType },
-    };
+    where.jobType = { equals: jobType, mode: 'insensitive' };
+  }
+
+  if (q) {
+    where.OR = [
+      { title: { contains: q, mode: 'insensitive' } },
+      { company: { contains: q, mode: 'insensitive' } },
+      { description: { contains: q, mode: 'insensitive' } },
+    ];
   }
 
   try {
-    const jobs = await prisma.job.findMany(filterConditions);
+    const jobs = await prisma.job.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
+      include: {
+        _count: {
+          select: { applications: true },
+        },
+      },
+    });
     return NextResponse.json(jobs);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to fetch jobs' }, { status: 500 });
   }
 }
 
-// Adding a job
 export async function POST(req: NextRequest) {
-  const token = req.headers.get('authorization')?.replace('Bearer ', '');
-  const user = token && verifyToken(token);
+  const user = getAuthUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (user.role !== 'EMPLOYER') {
+    return NextResponse.json({ error: 'Only employers can post jobs' }, { status: 403 });
+  }
 
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-  const body = await req.json();
-  const { title, company, location, jobType, description } = body;
+  const parsed = validateJobCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
   const job = await prisma.job.create({
     data: {
-      title,
-      company,
-      location,
-      jobType,
-      description,
+      ...parsed.data,
       userId: user.id,
       postedBy: user.email,
     },
+    include: {
+      _count: {
+        select: { applications: true },
+      },
+    },
   });
 
-  return NextResponse.json(job);
+  return NextResponse.json(job, { status: 201 });
 }
 
-// Deleting a job
-export async function DELETE(req: NextRequest) {
-  const token = req.headers.get('authorization')?.replace('Bearer ', '');
-  const user = token && verifyToken(token);
+export async function PATCH(req: NextRequest) {
+  const user = getAuthUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (user.role !== 'EMPLOYER') {
+    return NextResponse.json({ error: 'Only employers can update jobs' }, { status: 403 });
+  }
 
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-  const { id } = await req.json();
-  const job = await prisma.job.delete({
-    where: { id: Number(id) },
+  const parsed = validateJobUpdate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+
+  const existing = await prisma.job.findUnique({ where: { id: parsed.data.id } });
+  if (!existing) {
+    return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+  }
+  if (existing.userId !== user.id) {
+    return NextResponse.json({ error: 'Forbidden: you do not own this job' }, { status: 403 });
+  }
+
+  const { id, ...fields } = parsed.data;
+  const updated = await prisma.job.update({
+    where: { id },
+    data: fields,
+    include: {
+      _count: {
+        select: { applications: true },
+      },
+    },
   });
+  return NextResponse.json(updated);
+}
 
-  return NextResponse.json(job);
+export async function DELETE(req: NextRequest) {
+  const user = getAuthUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const id = Number(body.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return NextResponse.json({ error: 'Valid numeric job id is required' }, { status: 400 });
+  }
+
+  const existing = await prisma.job.findUnique({ where: { id } });
+  if (!existing) {
+    return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+  }
+  if (existing.userId !== user.id) {
+    return NextResponse.json({ error: 'Forbidden: you do not own this job' }, { status: 403 });
+  }
+
+  const deleted = await prisma.job.delete({ where: { id } });
+  return NextResponse.json(deleted);
 }

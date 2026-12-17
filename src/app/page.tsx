@@ -1,73 +1,235 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Navbar from './components/Navbar';
 
+type JobItem = {
+  id: number;
+  title: string;
+  company: string;
+  location: string;
+  jobType: string;
+  salary: string | null;
+  description: string;
+  isOpen: boolean;
+  createdAt: string;
+  _count?: { applications: number };
+};
+
+type StoredUser = {
+  id: number;
+  name: string;
+  email: string;
+  role: 'EMPLOYER' | 'CANDIDATE';
+};
+
 export default function HomePage() {
-  const [jobs, setJobs] = useState([]);
+  const router = useRouter();
+  const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState('');
   const [location, setLocation] = useState('');
   const [jobType, setJobType] = useState('');
-  const [skip, setSkip] = useState(0);
-  const [take, setTake] = useState(10);
+  const [user, setUser] = useState<StoredUser | null>(null);
+  const [applyingJobId, setApplyingJobId] = useState<number | null>(null);
+  const [coverNote, setCoverNote] = useState('');
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    const rawUser = localStorage.getItem('user');
+    if (rawUser) {
+      try {
+        setUser(JSON.parse(rawUser) as StoredUser);
+      } catch {
+        setUser(null);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const fetchJobs = async () => {
-      let query = `/api/jobs?skip=${skip}&take=${take}`;
+      setLoading(true);
+      const params = new URLSearchParams({ skip: '0', take: '25' });
+      if (q.trim()) params.set('q', q.trim());
+      if (location.trim()) params.set('location', location.trim());
+      if (jobType) params.set('jobType', jobType);
 
-      if (location) {
-        query += `&location=${encodeURIComponent(location)}`;
+      try {
+        const res = await fetch(`/api/jobs?${params.toString()}`);
+        if (res.ok) {
+          const data = (await res.json()) as JobItem[];
+          setJobs(data);
+        }
+      } finally {
+        setLoading(false);
       }
-
-      if (jobType) {
-        query += `&jobType=${encodeURIComponent(jobType)}`;
-      }
-
-      const res = await fetch(query);
-      const data = await res.json();
-      setJobs(data);
     };
 
-    fetchJobs();
-  }, [location, jobType, skip, take]); // Re-fetch when filters change
+    void fetchJobs();
+  }, [q, location, jobType]);
+
+  const handleApply = async (jobId: number) => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/auth/login');
+      return;
+    }
+    setBanner(null);
+    const res = await fetch('/api/applications', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ jobId, coverNote }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (res.ok) {
+      setBanner({ type: 'ok', text: 'Application submitted! Track it in My Applications.' });
+      setApplyingJobId(null);
+      setCoverNote('');
+    } else {
+      setBanner({ type: 'err', text: data.error || 'Could not submit application.' });
+    }
+  };
 
   return (
     <>
       <Navbar />
 
-      <div className="p-6">
-        <h1 className="text-3xl font-bold mb-4">Job Listings</h1>
+      <main className="max-w-5xl mx-auto p-6 space-y-6">
+        <div className="bg-slate-50 border rounded-xl p-6">
+          <h1 className="text-3xl font-bold text-slate-900">Find Your Next Engineering Role</h1>
+          <p className="text-slate-600 mt-1">
+            Role-based job board with PostgreSQL search, applicant tracking, and automated API validation.
+          </p>
 
-        {/* Filter Inputs */}
-        <div className="mb-6 space-y-4">
-          <input
-            type="text"
-            className="w-full p-2 border"
-            placeholder="Search by Location"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-          />
-
-          <input
-            type="text"
-            className="w-full p-2 border"
-            placeholder="Search by Job Type"
-            value={jobType}
-            onChange={(e) => setJobType(e.target.value)}
-          />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+            <input
+              type="text"
+              className="p-2.5 border rounded-lg bg-white"
+              placeholder="Search title, company, or skill..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <input
+              type="text"
+              className="p-2.5 border rounded-lg bg-white"
+              placeholder="Location (e.g. Colombo, Remote)"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+            />
+            <select
+              className="p-2.5 border rounded-lg bg-white"
+              value={jobType}
+              onChange={(e) => setJobType(e.target.value)}
+            >
+              <option value="">All Job Types</option>
+              <option value="Full-Time">Full-Time</option>
+              <option value="Part-Time">Part-Time</option>
+              <option value="Contract">Contract</option>
+              <option value="Remote">Remote</option>
+            </select>
+          </div>
         </div>
 
-        {/* Job Listings */}
-        <div className="space-y-4">
-          {jobs.map((job: any) => (
-            <div key={job.id} className="border p-4 rounded shadow">
-              <h2 className="text-xl font-semibold">{job.title}</h2>
-              <p className="text-gray-600">{job.company} — {job.location}</p>
-              <p className="italic">{job.jobType}</p>
-              <p>{job.description}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+        {banner ? (
+          <div
+            className={`p-3 rounded-lg border text-sm ${
+              banner.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {banner.text}
+          </div>
+        ) : null}
+
+        {loading ? (
+          <p className="text-slate-500">Loading job listings...</p>
+        ) : jobs.length === 0 ? (
+          <div className="border rounded-xl p-6 text-center text-slate-600">
+            No jobs match your filters. Sign in with a 1-click demo account on the Login page to seed sample jobs.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {jobs.map((job) => (
+              <div key={job.id} className="border rounded-xl p-5 bg-white shadow-sm space-y-2">
+                <div className="flex flex-wrap justify-between items-start gap-2">
+                  <div>
+                    <h2 className="text-xl font-semibold text-slate-900">{job.title}</h2>
+                    <p className="text-slate-600 text-sm">
+                      {job.company} · {job.location}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 font-medium">
+                      {job.jobType}
+                    </span>
+                    {job.salary ? (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                        {job.salary}
+                      </span>
+                    ) : null}
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                      {job._count?.applications ?? 0} applicants
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-slate-700 text-sm leading-relaxed">{job.description}</p>
+
+                {!job.isOpen ? (
+                  <p className="text-xs text-rose-600 font-medium">Applications closed</p>
+                ) : user?.role === 'EMPLOYER' ? (
+                  <p className="text-xs text-slate-500">Signed in as Employer</p>
+                ) : applyingJobId === job.id ? (
+                  <div className="pt-2 space-y-2">
+                    <textarea
+                      className="w-full p-2 border rounded-lg text-sm"
+                      rows={2}
+                      placeholder="Short cover note (optional)..."
+                      value={coverNote}
+                      onChange={(e) => setCoverNote(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleApply(job.id)}
+                        className="bg-sky-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium"
+                      >
+                        Submit Application
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setApplyingJobId(null)}
+                        className="border px-4 py-1.5 rounded-lg text-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user) {
+                        router.push('/auth/login');
+                      } else {
+                        setApplyingJobId(job.id);
+                      }
+                    }}
+                    className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-1.5 rounded-lg text-sm font-medium"
+                  >
+                    {user ? 'Apply Now' : 'Sign in to Apply'}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
     </>
   );
 }

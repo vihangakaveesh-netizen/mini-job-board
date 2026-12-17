@@ -1,36 +1,61 @@
-// /lib/auth.ts
 import bcrypt from 'bcrypt';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET!;
+export type AuthUserPayload = {
+  id: number;
+  email: string;
+  name: string;
+  role: 'EMPLOYER' | 'CANDIDATE';
+};
 
-//hashing the password
-export async function hashPassword(password: string) {
-  return await bcrypt.hash(password, 10);
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET environment variable is not configured.');
+  }
+  return secret;
 }
 
-//compares user input with hash
-export async function comparePassword(input: string, hashed: string) {
-  return await bcrypt.compare(input, hashed);
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
 }
 
-//creating JWT tokens 
-export function signToken(payload: object) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+export async function comparePassword(input: string, hashed: string): Promise<boolean> {
+  return bcrypt.compare(input, hashed);
 }
 
-//verify tokens payl;oad and tge expiration
-export function verifyToken(token: string): JwtPayload & { id: number, email: string } | null {
-    try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as JwtPayload;
-  
-      // Ensure it's an object and contains `id`
-      if (typeof decoded === 'object' && 'id' in decoded) {
-        return decoded as JwtPayload & { id: number, email: string };
-      }
-  
-      return null;
-    } catch (err) {
-      return null;
+export function signToken(payload: AuthUserPayload): string {
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: '7d' });
+}
+
+export function verifyToken(token: string): (JwtPayload & AuthUserPayload) | null {
+  try {
+    const decoded = jwt.verify(token, getJwtSecret()) as JwtPayload;
+    if (
+      typeof decoded === 'object' &&
+      decoded !== null &&
+      typeof decoded.id === 'number' &&
+      typeof decoded.email === 'string'
+    ) {
+      return {
+        ...decoded,
+        id: decoded.id,
+        email: decoded.email,
+        name: typeof decoded.name === 'string' ? decoded.name : decoded.email,
+        role: decoded.role === 'EMPLOYER' ? 'EMPLOYER' : 'CANDIDATE',
+      };
     }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getAuthUser(req: Request): (JwtPayload & AuthUserPayload) | null {
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  return token ? verifyToken(token) : null;
 }
