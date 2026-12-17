@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@/generated/prisma';
 import prisma from '@/lib/prisma';
 import { getAuthUser } from '@/lib/auth';
+import { computeSkillMatch, parseSkills } from '@/lib/matching';
 import { validateJobCreate, validateJobUpdate } from '@/lib/validation';
 
 export async function GET(req: NextRequest) {
@@ -10,6 +11,7 @@ export async function GET(req: NextRequest) {
   const q = (searchParams.get('q') || '').trim();
   const location = (searchParams.get('location') || '').trim();
   const jobType = (searchParams.get('jobType') || '').trim();
+  const candidateSkills = parseSkills(searchParams.get('skills') || '');
   const mine = searchParams.get('mine') === 'true';
   const skip = Math.max(0, parseInt(searchParams.get('skip') || '0', 10) || 0);
   const take = Math.min(50, Math.max(1, parseInt(searchParams.get('take') || '20', 10) || 20));
@@ -52,6 +54,13 @@ export async function GET(req: NextRequest) {
         },
       },
     });
+    if (candidateSkills.length > 0) {
+      const enriched = jobs.map((job) => {
+        const match = computeSkillMatch(candidateSkills, job.skills);
+        return { ...job, matchScore: match.score, matchedSkills: match.matched };
+      });
+      return NextResponse.json(enriched);
+    }
     return NextResponse.json(jobs);
   } catch {
     return NextResponse.json({ error: 'Failed to fetch jobs' }, { status: 500 });

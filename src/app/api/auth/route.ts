@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { comparePassword, hashPassword, signToken } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/rateLimit';
 import { validateLogin, validateSignup } from '@/lib/validation';
 
 async function ensureDemoData() {
@@ -41,6 +42,7 @@ async function ensureDemoData() {
           location: 'Colombo, Sri Lanka (Hybrid)',
           jobType: 'Full-Time',
           salary: '$2,200 - $3,000 / mo',
+          skills: ['Docker', 'GitHub Actions', 'Kubernetes', 'Linux', 'AWS'],
           description:
             'Manage GitHub Actions CI/CD pipelines, Dockerized microservices, release readiness validation, and KTLO incident response.',
           userId: employer.id,
@@ -52,6 +54,7 @@ async function ensureDemoData() {
           location: 'Remote',
           jobType: 'Remote',
           salary: '$1,800 - $2,400 / mo',
+          skills: ['Jira', 'Postman', 'SoapUI', 'SQL', 'REST APIs'],
           description:
             'Own Change Request (CR) delivery, Jira Service Management queues, REST/SOAP endpoint validation with Postman & SoapUI, and root-cause analysis.',
           userId: employer.id,
@@ -63,6 +66,7 @@ async function ensureDemoData() {
           location: 'Colombo, Sri Lanka',
           jobType: 'Full-Time',
           salary: '$2,000 - $2,800 / mo',
+          skills: ['TypeScript', 'Next.js', 'Node.js', 'PostgreSQL', 'Docker'],
           description:
             'Build Next.js, Node.js, and PostgreSQL integrations for EV charging infrastructure and real-time telemetry dashboards.',
           userId: employer.id,
@@ -76,6 +80,15 @@ async function ensureDemoData() {
 }
 
 export async function POST(req: Request) {
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const rl = checkRateLimit(`auth:${clientIp}`, 60, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many authentication requests. Please retry shortly.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } },
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;

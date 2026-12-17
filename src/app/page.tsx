@@ -11,6 +11,9 @@ type JobItem = {
   location: string;
   jobType: string;
   salary: string | null;
+  skills?: string[];
+  matchScore?: number;
+  matchedSkills?: string[];
   description: string;
   isOpen: boolean;
   createdAt: string;
@@ -31,6 +34,7 @@ export default function HomePage() {
   const [q, setQ] = useState('');
   const [location, setLocation] = useState('');
   const [jobType, setJobType] = useState('');
+  const [skillsFilter, setSkillsFilter] = useState('');
   const [user, setUser] = useState<StoredUser | null>(null);
   const [applyingJobId, setApplyingJobId] = useState<number | null>(null);
   const [coverNote, setCoverNote] = useState('');
@@ -54,6 +58,7 @@ export default function HomePage() {
       if (q.trim()) params.set('q', q.trim());
       if (location.trim()) params.set('location', location.trim());
       if (jobType) params.set('jobType', jobType);
+      if (skillsFilter.trim()) params.set('skills', skillsFilter.trim());
 
       try {
         const res = await fetch(`/api/jobs?${params.toString()}`);
@@ -67,7 +72,7 @@ export default function HomePage() {
     };
 
     void fetchJobs();
-  }, [q, location, jobType]);
+  }, [q, location, jobType, skillsFilter]);
 
   const handleApply = async (jobId: number) => {
     const token = localStorage.getItem('token');
@@ -105,7 +110,7 @@ export default function HomePage() {
             Role-based job board with PostgreSQL search, applicant tracking, and automated API validation.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
             <input
               type="text"
               className="p-2.5 border rounded-lg bg-white"
@@ -131,6 +136,13 @@ export default function HomePage() {
               <option value="Contract">Contract</option>
               <option value="Remote">Remote</option>
             </select>
+            <input
+              type="text"
+              className="p-2.5 border rounded-lg bg-white"
+              placeholder="Your skills (e.g. Docker, AWS)"
+              value={skillsFilter}
+              onChange={(e) => setSkillsFilter(e.target.value)}
+            />
           </div>
         </div>
 
@@ -172,11 +184,29 @@ export default function HomePage() {
                         {job.salary}
                       </span>
                     ) : null}
+                    {typeof job.matchScore === 'number' && job.skills && job.skills.length > 0 ? (
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-semibold">
+                        {job.matchScore}% Skill Match
+                      </span>
+                    ) : null}
                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
                       {job._count?.applications ?? 0} applicants
                     </span>
                   </div>
                 </div>
+
+                {job.skills && job.skills.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {job.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
 
                 <p className="text-slate-700 text-sm leading-relaxed">{job.description}</p>
 

@@ -1,0 +1,33 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Mini Job Board API",
+    "version": "1.1.0",
+    "description": "Role-based job board with skill-tag match scoring, applicant tracking, and CSV reporting."
+  },
+  "paths": {
+    "/api/health": {
+      "get": { "summary": "Database and API health check", "responses": { "200": { "description": "Healthy" } } }
+    },
+    "/api/auth": {
+      "post": { "summary": "Signup, login, or 1-click demo authentication", "responses": { "200": { "description": "JWT + user profile" } } }
+    },
+    "/api/jobs": {
+      "get": { "summary": "Search, filter, and skill-match job listings", "responses": { "200": { "description": "Job list" } } },
+      "post": { "summary": "Create a job posting (Employer only)", "responses": { "201": { "description": "Created" } } },
+      "patch": { "summary": "Update own job posting (Employer only)", "responses": { "200": { "description": "Updated" } } },
+      "delete": { "summary": "Delete own job posting (Employer only)", "responses": { "200": { "description": "Deleted" } } }
+    },
+    "/api/applications": {
+      "get": { "summary": "List candidate or employer applications", "responses": { "200": { "description": "Application list" } } },
+      "post": { "summary": "Apply to a job (Candidate only)", "responses": { "201": { "description": "Applied" } } },
+      "patch": { "summary": "Update application status (Employer only)", "responses": { "200": { "description": "Status updated" } } }
+    },
+    "/api/applications/export": {
+      "get": { "summary": "Export employer applicants as CSV for Power BI / HR", "responses": { "200": { "description": "CSV file" } } }
+    },
+    "/api/stats": {
+      "get": { "summary": "Marketplace job and application funnel metrics", "responses": { "200": { "description": "Aggregated counts" } } }
+    }
+  }
+}

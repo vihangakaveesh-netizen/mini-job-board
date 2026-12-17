@@ -1,3 +1,5 @@
+import { parseSkills } from './matching';
+
 export type ValidationResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string };
@@ -74,6 +76,7 @@ export function validateJobCreate(body: Record<string, unknown>): ValidationResu
   location: string;
   jobType: string;
   salary: string | null;
+  skills: string[];
   description: string;
 }> {
   const title = asString(body.title);
@@ -81,6 +84,7 @@ export function validateJobCreate(body: Record<string, unknown>): ValidationResu
   const location = asString(body.location);
   const jobType = asString(body.jobType);
   const salary = asString(body.salary) || null;
+  const skills = parseSkills(body.skills);
   const description = asString(body.description);
 
   if (title.length < 2 || title.length > 140) {
@@ -95,7 +99,7 @@ export function validateJobCreate(body: Record<string, unknown>): ValidationResu
 
   return {
     ok: true,
-    data: { title, company, location, jobType, salary, description },
+    data: { title, company, location, jobType, salary, skills, description },
   };
 }
 
@@ -121,6 +125,7 @@ export function validateJobUpdate(body: Record<string, unknown>): ValidationResu
     location?: string;
     jobType?: string;
     salary?: string | null;
+    skills?: string[];
     description?: string;
     isOpen?: boolean;
   } = { id };
@@ -130,6 +135,7 @@ export function validateJobUpdate(body: Record<string, unknown>): ValidationResu
   if (body.location !== undefined) update.location = asString(body.location);
   if (body.jobType !== undefined) update.jobType = asString(body.jobType);
   if (body.salary !== undefined) update.salary = asString(body.salary) || null;
+  if (body.skills !== undefined) update.skills = parseSkills(body.skills);
   if (body.description !== undefined) update.description = asString(body.description);
   if (typeof body.isOpen === 'boolean') update.isOpen = body.isOpen;
 

@@ -37,6 +37,7 @@ export default function DashboardPage() {
     location: '',
     jobType: 'Full-Time',
     salary: '',
+    skills: '',
     description: '',
   });
   const router = useRouter();
@@ -94,6 +95,7 @@ export default function DashboardPage() {
         location: '',
         jobType: 'Full-Time',
         salary: '',
+        skills: '',
         description: '',
       });
       void loadWorkspace();
@@ -158,15 +160,40 @@ export default function DashboardPage() {
     }
   };
 
+  const handleExportCsv = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    const res = await fetch('/api/applications/export', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'applicants-report.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <>
       <Navbar />
       <main className="max-w-5xl mx-auto p-6 space-y-8">
-        <div>
-          <h1 className="text-2xl font-bold">Employer Dashboard</h1>
-          <p className="text-slate-600 text-sm">
-            Post roles, manage open listings, and advance candidates through hiring stages.
-          </p>
+        <div className="flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">Employer Dashboard</h1>
+            <p className="text-slate-600 text-sm">
+              Post roles, manage open listings, and advance candidates through hiring stages.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleExportCsv()}
+            className="border border-slate-300 hover:bg-slate-50 px-3 py-2 rounded-lg text-sm font-medium"
+          >
+            Export Applicants CSV (Power BI)
+          </button>
         </div>
 
         {banner ? (
@@ -216,10 +243,16 @@ export default function DashboardPage() {
               <option value="Remote">Remote</option>
             </select>
             <input
-              className="p-2 border rounded-lg md:col-span-2"
+              className="p-2 border rounded-lg"
               placeholder="Salary Range (optional, e.g. $2,000 - $2,800 / mo)"
               value={form.salary}
               onChange={(e) => setForm({ ...form, salary: e.target.value })}
+            />
+            <input
+              className="p-2 border rounded-lg"
+              placeholder="Skills (comma-separated, e.g. Docker, TypeScript, AWS)"
+              value={form.skills}
+              onChange={(e) => setForm({ ...form, skills: e.target.value })}
             />
             <textarea
               className="p-2 border rounded-lg md:col-span-2"
