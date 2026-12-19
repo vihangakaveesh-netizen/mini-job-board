@@ -17,6 +17,16 @@ type Job = {
   _count?: { applications: number };
 };
 
+const PIPELINE_STAGES = ['APPLIED', 'REVIEWING', 'INTERVIEW', 'OFFERED', 'REJECTED'] as const;
+
+const STAGE_STYLES: Record<(typeof PIPELINE_STAGES)[number], string> = {
+  APPLIED: 'bg-slate-100 text-slate-700',
+  REVIEWING: 'bg-amber-100 text-amber-800',
+  INTERVIEW: 'bg-sky-100 text-sky-800',
+  OFFERED: 'bg-emerald-100 text-emerald-800',
+  REJECTED: 'bg-rose-100 text-rose-800',
+};
+
 type ApplicationItem = {
   id: number;
   jobId: number;
@@ -40,6 +50,7 @@ export default function DashboardPage() {
     skills: '',
     description: '',
   });
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
   const router = useRouter();
 
   const loadWorkspace = useCallback(async () => {
@@ -143,37 +154,72 @@ export default function DashboardPage() {
     status: ApplicationItem['status'],
   ) => {
     const token = localStorage.getItem('token');
-    if (!token) return;
-    const res = await fetch('/api/applications', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id, status }),
-    });
-    if (res.ok) {
+    if (!token) {
+      router.push('/auth/login');
+      return;
+    }
+    const previous = applications.find((a) => a.id === id);
+    if (!previous || previous.status === status) return;
+
+    // Optimistic update so the pipeline reflects the change immediately.
+    setBanner(null);
+    setUpdatingId(id);
+    setApplications((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
+
+    try {
+      const res = await fetch('/api/applications', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id, status }),
+      });
+      if (res.ok) {
+        setBanner({ type: 'ok', text: `Application moved to ${status}.` });
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setApplications((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, status: previous.status } : a)),
+        );
+        setBanner({ type: 'err', text: data.error || 'Failed to update application status.' });
+      }
+    } catch {
       setApplications((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, status } : a)),
+        prev.map((a) => (a.id === id ? { ...a, status: previous.status } : a)),
       );
-      setBanner({ type: 'ok', text: `Application status updated to ${status}.` });
+      setBanner({ type: 'err', text: 'Network error while updating application status.' });
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   const handleExportCsv = async () => {
     const token = localStorage.getItem('token');
-    if (!token) return;
-    const res = await fetch('/api/applications/export', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'applicants-report.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    if (!token) {
+      router.push('/auth/login');
+      return;
+    }
+    setBanner(null);
+    try {
+      const res = await fetch('/api/applications/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setBanner({ type: 'err', text: data.error || 'Failed to export CSV.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'applicants-report.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setBanner({ type: 'err', text: 'Network error while exporting CSV.' });
+    }
   };
 
   return (
@@ -306,6 +352,13 @@ export default function DashboardPage() {
 
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Incoming Applications ({applications.length})</h2>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {PIPELINE_STAGES.map((stage) => (
+              <span key={stage} className={`px-2.5 py-1 rounded-full font-medium ${STAGE_STYLES[stage]}`}>
+                {stage}: {applications.filter((a) => a.status === stage).length}
+              </span>
+            ))}
+          </div>
           {applications.length === 0 ? (
             <p className="text-sm text-slate-500">No applications received yet.</p>
           ) : (
@@ -329,22 +382,31 @@ export default function DashboardPage() {
                       <p className="text-sm text-slate-700 mt-1 italic">“{app.coverNote}”</p>
                     ) : null}
                   </div>
-                  <select
-                    className="p-2 border rounded-lg bg-white text-sm"
-                    value={app.status}
-                    onChange={(e) =>
-                      void updateApplicationStatus(
-                        app.id,
-                        e.target.value as ApplicationItem['status'],
-                      )
-                    }
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label={`Pipeline stage for ${app.candidate.name}`}
                   >
-                    <option value="APPLIED">APPLIED</option>
-                    <option value="REVIEWING">REVIEWING</option>
-                    <option value="INTERVIEW">INTERVIEW</option>
-                    <option value="OFFERED">OFFERED</option>
-                    <option value="REJECTED">REJECTED</option>
-                  </select>
+                    {PIPELINE_STAGES.map((stage) => {
+                      const active = app.status === stage;
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          disabled={updatingId === app.id}
+                          aria-pressed={active}
+                          onClick={() => void updateApplicationStatus(app.id, stage)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-medium border disabled:opacity-60 ${
+                            active
+                              ? `${STAGE_STYLES[stage]} border-current`
+                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {stage}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>

@@ -35,10 +35,14 @@ export async function GET(req: NextRequest) {
   }
 
   if (q) {
+    // `has` on a String[] column is exact-match, so try common casings of the keyword.
+    const titleCase = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
+    const skillVariants = Array.from(new Set([q, q.toLowerCase(), q.toUpperCase(), titleCase]));
     where.OR = [
       { title: { contains: q, mode: 'insensitive' } },
       { company: { contains: q, mode: 'insensitive' } },
       { description: { contains: q, mode: 'insensitive' } },
+      { skills: { hasSome: skillVariants } },
     ];
   }
 

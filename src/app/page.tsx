@@ -35,6 +35,7 @@ export default function HomePage() {
   const [location, setLocation] = useState('');
   const [jobType, setJobType] = useState('');
   const [skillsFilter, setSkillsFilter] = useState('');
+  const [minMatch, setMinMatch] = useState(0);
   const [user, setUser] = useState<StoredUser | null>(null);
   const [applyingJobId, setApplyingJobId] = useState<number | null>(null);
   const [coverNote, setCoverNote] = useState('');
@@ -73,6 +74,21 @@ export default function HomePage() {
 
     void fetchJobs();
   }, [q, location, jobType, skillsFilter]);
+
+  const hasSkillsFilter = skillsFilter.trim().length > 0;
+  const visibleJobs =
+    hasSkillsFilter && minMatch > 0
+      ? jobs.filter((job) => (job.matchScore ?? 0) >= minMatch)
+      : jobs;
+  const filtersActive = Boolean(q.trim() || location.trim() || jobType || hasSkillsFilter);
+
+  const clearFilters = () => {
+    setQ('');
+    setLocation('');
+    setJobType('');
+    setSkillsFilter('');
+    setMinMatch(0);
+  };
 
   const handleApply = async (jobId: number) => {
     const token = localStorage.getItem('token');
@@ -144,6 +160,39 @@ export default function HomePage() {
               onChange={(e) => setSkillsFilter(e.target.value)}
             />
           </div>
+
+          <div className="flex flex-wrap items-center gap-4 mt-3 text-sm">
+            <label className="flex items-center gap-2 text-slate-700">
+              <span>Min skill match: {minMatch}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={10}
+                value={minMatch}
+                disabled={!hasSkillsFilter}
+                onChange={(e) => setMinMatch(Number(e.target.value))}
+                aria-label="Minimum skill match percentage"
+              />
+            </label>
+            {!hasSkillsFilter ? (
+              <span className="text-xs text-slate-500">Enter your skills to enable match filtering.</span>
+            ) : null}
+            {filtersActive ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="ml-auto border px-3 py-1 rounded-lg bg-white hover:bg-slate-50"
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
+          {!loading ? (
+            <p className="text-xs text-slate-500 mt-2">
+              {visibleJobs.length} {visibleJobs.length === 1 ? 'job' : 'jobs'} found
+            </p>
+          ) : null}
         </div>
 
         {banner ? (
@@ -160,13 +209,13 @@ export default function HomePage() {
 
         {loading ? (
           <p className="text-slate-500">Loading job listings...</p>
-        ) : jobs.length === 0 ? (
+        ) : visibleJobs.length === 0 ? (
           <div className="border rounded-xl p-6 text-center text-slate-600">
             No jobs match your filters. Sign in with a 1-click demo account on the Login page to seed sample jobs.
           </div>
         ) : (
           <div className="space-y-4">
-            {jobs.map((job) => (
+            {visibleJobs.map((job) => (
               <div key={job.id} className="border rounded-xl p-5 bg-white shadow-sm space-y-2">
                 <div className="flex flex-wrap justify-between items-start gap-2">
                   <div>
