@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from './components/Navbar';
+import { readSavedJobs, toggleSavedJob } from '@/lib/savedJobs';
 
 type JobItem = {
   id: number;
@@ -40,6 +41,24 @@ export default function HomePage() {
   const [applyingJobId, setApplyingJobId] = useState<number | null>(null);
   const [coverNote, setCoverNote] = useState('');
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [savedIds, setSavedIds] = useState<number[]>([]);
+  const [savedOnly, setSavedOnly] = useState(false);
+
+  useEffect(() => {
+    setSavedIds(readSavedJobs().map((j) => j.id));
+  }, []);
+
+  const handleToggleSave = (job: JobItem) => {
+    const next = toggleSavedJob({
+      id: job.id,
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      jobType: job.jobType,
+      salary: job.salary,
+    });
+    setSavedIds(next.map((j) => j.id));
+  };
 
   useEffect(() => {
     const rawUser = localStorage.getItem('user');
@@ -76,11 +95,14 @@ export default function HomePage() {
   }, [q, location, jobType, skillsFilter]);
 
   const hasSkillsFilter = skillsFilter.trim().length > 0;
-  const visibleJobs =
+  const matchedJobs =
     hasSkillsFilter && minMatch > 0
       ? jobs.filter((job) => (job.matchScore ?? 0) >= minMatch)
       : jobs;
-  const filtersActive = Boolean(q.trim() || location.trim() || jobType || hasSkillsFilter);
+  const visibleJobs = savedOnly ? matchedJobs.filter((job) => savedIds.includes(job.id)) : matchedJobs;
+  const filtersActive = Boolean(
+    q.trim() || location.trim() || jobType || hasSkillsFilter || savedOnly,
+  );
 
   const clearFilters = () => {
     setQ('');
@@ -88,6 +110,7 @@ export default function HomePage() {
     setJobType('');
     setSkillsFilter('');
     setMinMatch(0);
+    setSavedOnly(false);
   };
 
   const handleApply = async (jobId: number) => {
@@ -178,6 +201,14 @@ export default function HomePage() {
             {!hasSkillsFilter ? (
               <span className="text-xs text-slate-500">Enter your skills to enable match filtering.</span>
             ) : null}
+            <label className="flex items-center gap-2 text-slate-700">
+              <input
+                type="checkbox"
+                checked={savedOnly}
+                onChange={(e) => setSavedOnly(e.target.checked)}
+              />
+              <span>Saved jobs only ({savedIds.length})</span>
+            </label>
             {filtersActive ? (
               <button
                 type="button"
@@ -241,6 +272,18 @@ export default function HomePage() {
                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
                       {job._count?.applications ?? 0} applicants
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSave(job)}
+                      aria-pressed={savedIds.includes(job.id)}
+                      className={`px-2.5 py-1 rounded-full border font-medium ${
+                        savedIds.includes(job.id)
+                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {savedIds.includes(job.id) ? '★ Saved' : '☆ Save'}
+                    </button>
                   </div>
                 </div>
 

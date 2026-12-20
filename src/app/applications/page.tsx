@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Navbar from '../components/Navbar';
+import { readSavedJobs, toggleSavedJob, type SavedJob } from '@/lib/savedJobs';
 
 type CandidateApplication = {
   id: number;
@@ -30,7 +32,13 @@ const STATUS_STYLE: Record<CandidateApplication['status'], string> = {
 export default function ApplicationsPage() {
   const [applications, setApplications] = useState<CandidateApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'applications' | 'saved'>('applications');
+  const [savedJobs, setSavedJobs] = useState<SavedJob[]>([]);
   const router = useRouter();
+
+  useEffect(() => {
+    setSavedJobs(readSavedJobs());
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -58,9 +66,77 @@ export default function ApplicationsPage() {
     <>
       <Navbar />
       <main className="max-w-4xl mx-auto p-6 space-y-4">
-        <h1 className="text-2xl font-bold">My Applications</h1>
+        <h1 className="text-2xl font-bold">My Applications &amp; Saved Jobs</h1>
 
-        {loading ? (
+        <div className="flex gap-2" role="tablist" aria-label="Candidate workspace">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'applications'}
+            onClick={() => setTab('applications')}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium border ${
+              tab === 'applications'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            Applications ({applications.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'saved'}
+            onClick={() => setTab('saved')}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium border ${
+              tab === 'saved'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            Saved Jobs ({savedJobs.length})
+          </button>
+        </div>
+
+        {tab === 'saved' ? (
+          savedJobs.length === 0 ? (
+            <div className="border rounded-xl p-6 text-slate-600">
+              No saved jobs yet. Use the ☆ Save button on the{' '}
+              <Link href="/" className="underline">
+                job listings
+              </Link>
+              .
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {savedJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="border rounded-xl p-4 bg-white flex flex-wrap justify-between items-center gap-4"
+                >
+                  <div>
+                    <h2 className="font-semibold text-lg">{job.title}</h2>
+                    <p className="text-sm text-slate-600">
+                      {job.company} · {job.location} · {job.jobType}
+                      {job.salary ? ` · ${job.salary}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Link href="/" className="text-sm text-sky-700 underline">
+                      Browse &amp; apply
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setSavedJobs(toggleSavedJob(job))}
+                      className="text-sm text-rose-600 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : loading ? (
           <p className="text-slate-500">Loading applications...</p>
         ) : applications.length === 0 ? (
           <div className="border rounded-xl p-6 text-slate-600">

@@ -12,15 +12,90 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Theme is controlled by the `dark` class on <html> (set by the Navbar toggle / layout init script). */
+html.dark {
+  --background: #0a0a0a;
+  --foreground: #ededed;
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Dark-mode remaps for the light utility classes used across pages. */
+html.dark .bg-white,
+html.dark .bg-slate-50 {
+  background-color: #111827;
+}
+html.dark .bg-slate-100 {
+  background-color: #1f2937;
+}
+html.dark .bg-sky-100 {
+  background-color: #0c4a6e;
+}
+html.dark .bg-emerald-100 {
+  background-color: #064e3b;
+}
+html.dark .bg-amber-100 {
+  background-color: #78350f;
+}
+html.dark .bg-rose-100 {
+  background-color: #881337;
+}
+html.dark .bg-indigo-100 {
+  background-color: #312e81;
+}
+html.dark .bg-emerald-50 {
+  background-color: #022c22;
+}
+html.dark .bg-rose-50 {
+  background-color: #4c0519;
+}
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #e5e7eb;
+}
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #9ca3af;
+}
+html.dark .text-sky-800,
+html.dark .text-sky-700 {
+  color: #7dd3fc;
+}
+html.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+html.dark .text-amber-800 {
+  color: #fcd34d;
+}
+html.dark .text-rose-800 {
+  color: #fda4af;
+}
+html.dark .text-indigo-800 {
+  color: #a5b4fc;
+}
+html.dark .border,
+html.dark .border-slate-200,
+html.dark .border-slate-300 {
+  border-color: #374151;
+}
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #1f2937;
+  color: #ededed;
+}
+/* Active tab / primary dark buttons keep their contrast in dark mode. */
+html.dark .bg-slate-900 {
+  background-color: #e5e7eb;
+  color: #111827;
+}
+html.dark nav.bg-slate-900 {
+  background-color: #020617;
+  color: #ffffff;
 }
